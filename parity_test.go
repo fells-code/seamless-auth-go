@@ -100,6 +100,13 @@ func TestTheKeySetIsFetchedAgainOnceStale(t *testing.T) {
 	a.jwks.fetchedAt = time.Now().Add(-jwksMaxAge - time.Second)
 	a.jwks.attemptedAt = a.jwks.fetchedAt
 	a.jwks.mu.Unlock()
+	// A stale key still verifies at once; the refetch runs behind it.
+	verify()
+	for deadline := time.Now().Add(5 * time.Second); jwksCalls(api) < 2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no fetch after the key set went stale")
+		}
+	}
 	verify()
 	if n := jwksCalls(api); n != 2 {
 		t.Fatalf("%d fetches after the key set went stale", n)
