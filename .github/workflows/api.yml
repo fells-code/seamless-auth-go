@@ -32,5 +32,4 @@ jobs:
       - name: gorelease
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/api-check.sh

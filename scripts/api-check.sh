@@ -18,9 +18,12 @@ if ! grep -q '^## incompatible changes' <<<"$report"; then
   exit 0
 fi
 
+# The declaration may be in any commit since that release, as release-please
+# bumps from all of them: a release PR's own commit never repeats it. Not piped:
+# under pipefail, grep -q quitting early fails git log with SIGPIPE.
 breaking='^[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE'
 if grep -Eq "$breaking" <<<"${PR_TITLE:-}" \
-  || git log --format=%B "${BASE_SHA:-$base}..HEAD" | grep -Eq "$breaking"; then
+  || grep -Eq "$breaking" <<<"$(git log --format=%B "$base..HEAD")"; then
   echo "The incompatible change is declared as breaking."
   exit 0
 fi
