@@ -104,6 +104,9 @@ func (a *Adapter) serve(w http.ResponseWriter, r *http.Request) {
 // is replacing a session rather than ending one. Bearer transport writes no
 // cookies at all.
 func (a *Adapter) write(w http.ResponseWriter, res result, bearer bool) {
+	if res.raw != nil {
+		defer res.raw.Body.Close()
+	}
 	if !bearer {
 		for _, name := range uniq(res.clear) {
 			a.clearCookie(w, name)
@@ -118,12 +121,14 @@ func (a *Adapter) write(w http.ResponseWriter, res result, bearer bool) {
 	}
 
 	if res.raw != nil {
-		defer res.raw.Body.Close()
 		for _, name := range []string{"Content-Type", "Content-Disposition", "Cache-Control"} {
 			if v := res.raw.Header.Get(name); v != "" {
 				w.Header().Set(name, v)
 			}
 		}
+		// The body is the auth API's, served from this app's origin under the
+		// auth API's content type: a browser must not sniff it into another.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(res.status)
 		_, _ = io.Copy(w, res.raw.Body)
 		return
