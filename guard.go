@@ -165,32 +165,23 @@ func (a *Adapter) RequireAuth(next http.Handler) http.Handler {
 
 // RequireRole is RequireAuth that also answers 403 insufficient_role unless the
 // session's roles grant at least one of roles, matched as RoleGrantsAccess does.
-// The roles are those of the verified access token. It panics when given no
+// The roles are those of the verified access token. It is an error to pass no
 // role, or an empty one.
-func (a *Adapter) RequireRole(roles ...string) func(http.Handler) http.Handler {
-	if len(roles) == 0 {
-		panic("seamlessauth: RequireRole needs at least one role")
+func (a *Adapter) RequireRole(roles ...string) (func(http.Handler) http.Handler, error) {
+	roles, err := requiredRoles(roles)
+	if err != nil {
+		return nil, err
 	}
-	for _, role := range roles {
-		if trimJS(role) == "" {
-			panic("seamlessauth: RequireRole was given an empty role")
-		}
-	}
-	roles = append([]string(nil), roles...)
 	check := func(w http.ResponseWriter, _ *http.Request, user *User) bool {
-		for _, required := range roles {
-			for _, granted := range user.Roles {
-				if RoleGrantsAccess(granted, required) {
-					return true
-				}
-			}
+		if grantsAny(user.Roles, roles) {
+			return true
 		}
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "insufficient_role"})
 		return false
 	}
 	return func(next http.Handler) http.Handler {
 		return a.requireSession(check, next)
-	}
+	}, nil
 }
 
 // requireSession runs check, when given, on the authenticated user. A check that

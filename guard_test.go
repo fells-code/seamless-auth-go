@@ -222,7 +222,7 @@ func TestRequireRole(t *testing.T) {
 	bearer := func(claims map[string]any) func(*http.Request) {
 		return withHeader("Authorization", "Bearer "+token(claims))
 	}
-	h := a.RequireRole("admin", "billing:read")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := must(t)(a.RequireRole("admin", "billing:read"))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, _ := UserFromContext(r.Context())
 		writeJSON(w, 200, map[string]any{"id": user.ID})
 	}))
@@ -274,7 +274,7 @@ func TestRequireRoleAdmitsARecoverySessionWhenAllowed(t *testing.T) {
 	api := newFakeAPI(t)
 	a := newTestAdapter(t, api, func(o *Options) { o.AllowRecoverySessions = true })
 	token := signRS256(t, map[string]any{"sub": "u1", "typ": "access", "roles": []string{"admin"}, "recovery": true, "iss": api.server.URL, "aud": api.server.URL})
-	h := a.RequireRole("admin")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := must(t)(a.RequireRole("admin"))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{})
 	}))
 	if rec := call(h, withHeader("Authorization", "Bearer "+token)); rec.Code != 200 {
@@ -282,16 +282,13 @@ func TestRequireRoleAdmitsARecoverySessionWhenAllowed(t *testing.T) {
 	}
 }
 
-func TestRequireRolePanicsWithoutARole(t *testing.T) {
+func TestRequireRoleRefusesToSetUpWithoutARole(t *testing.T) {
 	a := newTestAdapter(t, newFakeAPI(t))
-	for name, roles := range map[string][]string{"none": nil, "empty": {""}, "blank": {"admin", "  "}} {
+	for name, roles := range map[string][]string{"none": nil, "empty list": {}, "empty": {""}, "blank": {"admin", "  "}} {
 		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Fatal("no panic")
-				}
-			}()
-			a.RequireRole(roles...)
+			if mw, err := a.RequireRole(roles...); err == nil || mw != nil {
+				t.Fatal("set up a role guard with no role")
+			}
 		})
 	}
 }

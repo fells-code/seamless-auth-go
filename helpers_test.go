@@ -221,6 +221,17 @@ func do(t *testing.T, a *Adapter, method, target string, body string, setup ...f
 	return out
 }
 
+// must takes a guard that sets up without an error: must(t)(a.RequireRole("x")).
+func must(t *testing.T) func(func(http.Handler) http.Handler, error) func(http.Handler) http.Handler {
+	return func(mw func(http.Handler) http.Handler, err error) func(http.Handler) http.Handler {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mw
+	}
+}
+
 func withCookie(c *http.Cookie) func(*http.Request) {
 	return func(r *http.Request) { r.AddCookie(c) }
 }

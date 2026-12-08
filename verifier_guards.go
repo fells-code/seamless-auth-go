@@ -41,27 +41,44 @@ func (v *Verifier) RequireScope(scopes ...string) func(http.Handler) http.Handle
 
 // RequireRole answers 403 insufficient_role unless the token's roles grant at
 // least one of roles, matched as RoleGrantsAccess does. Put it inside
-// RequireToken. It panics when given no role, or an empty one.
-func (v *Verifier) RequireRole(roles ...string) func(http.Handler) http.Handler {
-	if len(roles) == 0 {
-		panic("seamlessauth: RequireRole needs at least one role")
-	}
-	for _, role := range roles {
-		if trimJS(role) == "" {
-			panic("seamlessauth: RequireRole was given an empty role")
-		}
+// RequireToken. It is an error to pass no role, or an empty one.
+func (v *Verifier) RequireRole(roles ...string) (func(http.Handler) http.Handler, error) {
+	roles, err := requiredRoles(roles)
+	if err != nil {
+		return nil, err
 	}
 	return guard(func(w http.ResponseWriter, _ *http.Request, user *TokenUser) bool {
-		for _, required := range roles {
-			for _, granted := range user.Roles {
-				if RoleGrantsAccess(granted, required) {
-					return true
-				}
-			}
+		if grantsAny(user.Roles, roles) {
+			return true
 		}
 		writeBearerError(w, http.StatusForbidden, "", map[string]string{"error": "insufficient_role"})
 		return false
-	})
+	}), nil
+}
+
+// requiredRoles checks a role guard's roles when it is set up: a guard with no
+// role could only ever refuse, and is a mistake.
+func requiredRoles(roles []string) ([]string, error) {
+	if len(roles) == 0 {
+		return nil, errors.New("seamlessauth: RequireRole needs at least one role")
+	}
+	for _, role := range roles {
+		if trimJS(role) == "" {
+			return nil, errors.New("seamlessauth: RequireRole was given an empty role")
+		}
+	}
+	return append([]string(nil), roles...), nil
+}
+
+func grantsAny(granted, required []string) bool {
+	for _, r := range required {
+		for _, g := range granted {
+			if RoleGrantsAccess(g, r) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RequirePermission answers 403 insufficient_permission unless the token holds at

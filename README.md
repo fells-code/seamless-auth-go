@@ -133,15 +133,19 @@ any of the roles it lists is granted by any of the user's roles, matched as `Rol
 does (`billing:*` grants `billing:read`, `billing:write` grants `billing:read`):
 
 ```go
-mux.Handle("GET /api/reports", auth.RequireRole("admin", "reports:read")(reports))
+requireReports, err := auth.RequireRole("admin", "reports:read")
+if err != nil {
+	log.Fatal(err)
+}
+mux.Handle("GET /api/reports", requireReports(reports))
 ```
 
 The roles come from the verified access token, never from the cookie. It answers the way
 `RequireAuth` does for a missing session (401 `unauthenticated`), a recovery session (403
 `enrollment_required`, unless `AllowRecoverySessions` is set) and a cross-site cookie request
 (403 `cross_site_request_blocked`), and 403 `insufficient_role` when no listed role is granted.
-No body names the user's roles or the required ones. `RequireRole` panics when given no role or
-an empty one.
+No body names the user's roles or the required ones. `RequireRole` returns an error when given no
+role or an empty one.
 
 ### Permissions
 
@@ -186,8 +190,8 @@ never count for `RequireRole`.
 | Token omits its permissions and the live read fails | 503 | `{"error":"permissions_unavailable"}` |
 | Token omits its permissions and the live read answers 401 | 401 | `{"error":"unauthenticated"}` |
 
-No body names the user's permissions or the required ones. Unlike `RequireRole`, it does not panic
-on an empty list: the route just never opens.
+No body names the user's permissions or the required ones. Unlike `RequireRole`, it does not refuse
+an empty list: the route just never opens.
 
 When a token's permissions and organization roles would not fit, the API replaces them with
 `permissions_omitted: true`. For such a token only, the guard calls
@@ -266,9 +270,14 @@ if err != nil {
 	log.Fatal(err)
 }
 
+admins, err := rs.RequireRole("orders:admin")
+if err != nil {
+	log.Fatal(err)
+}
+
 mux.Handle("GET /orders", rs.RequireToken(rs.RequireScope("orders:read")(http.HandlerFunc(list))))
 mux.Handle("POST /refunds", rs.RequireToken(stepUp(http.HandlerFunc(refund))))
-mux.Handle("GET /admin", rs.RequireToken(rs.RequireRole("orders:admin")(http.HandlerFunc(admin))))
+mux.Handle("GET /admin", rs.RequireToken(admins(http.HandlerFunc(admin))))
 ```
 
 `RequireToken` puts a `*TokenUser` on the request context (`TokenUserFromContext`): `Subject`,
@@ -364,7 +373,11 @@ g.GET("/orders", wrap(rs.RequireToken), wrap(rs.RequireScope("orders:read")), li
 
 `New` refuses an `AuthServerURL` that is not `http` or `https`, and the known placeholder secrets
 (`dev-only-cookie-signing-key-replace-me`, `GRAB_FROM_SEAMLESS_AUTH_PORTAL_DEV`, anything
-containing `replace-me`) unless `InsecureCookies` is set.
+containing `replace-me`) unless `InsecureCookies` is set. An `http` `AuthServerURL` is refused
+too unless `InsecureCookies` is set or its host is loopback (`localhost`, `127.0.0.0/8`, `::1`),
+since the service token and users' access tokens travel on it. So is a cookie name or a
+`CookieDomain` that `net/http` would refuse: it would otherwise drop the cookie, or its `Domain`,
+with only a log line.
 
 ### Client IP
 

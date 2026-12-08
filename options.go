@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -100,6 +101,14 @@ func isPlaceholderSecret(secret string) bool {
 		strings.Contains(strings.ToLower(secret), "replace-me")
 }
 
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func noRedirects(*http.Request, []*http.Request) error {
 	return http.ErrUseLastResponse
 }
@@ -109,8 +118,14 @@ func (o Options) withDefaults() (Options, error) {
 	if o.AuthServerURL == "" {
 		return o, errors.New("seamlessauth: AuthServerURL is required")
 	}
-	if u, err := url.Parse(o.AuthServerURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	u, err := url.Parse(o.AuthServerURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return o, errors.New("seamlessauth: AuthServerURL must be an http or https URL")
+	}
+	// The service token and users' access tokens travel to the auth API, so plain
+	// HTTP is for local development, or a loopback hop that never leaves the host.
+	if u.Scheme == "http" && !o.InsecureCookies && !isLoopbackHost(u.Hostname()) {
+		return o, errors.New("seamlessauth: AuthServerURL must be https unless InsecureCookies is set for local development")
 	}
 	if len(o.CookieSecret) < minSecretLength {
 		return o, fmt.Errorf("seamlessauth: CookieSecret must be at least %d characters", minSecretLength)
@@ -161,6 +176,18 @@ func (o Options) withDefaults() (Options, error) {
 	// hold an ephemeral cookie at the same time.
 	if o.PreAuthCookieName == "" {
 		o.PreAuthCookieName = "seamless-ephemeral"
+	}
+	// net/http drops a cookie with an invalid name, and the Domain attribute of
+	// one with an invalid domain, with only a log line, so ask it up front.
+	for _, name := range []string{o.AccessCookieName, o.RegistrationCookieName, o.RefreshCookieName, o.PreAuthCookieName} {
+		if err := (&http.Cookie{Name: name, Value: "v"}).Valid(); err != nil {
+			return o, fmt.Errorf("seamlessauth: invalid cookie name %q", name)
+		}
+	}
+	if o.CookieDomain != "" {
+		if err := (&http.Cookie{Name: "n", Value: "v", Domain: o.CookieDomain}).Valid(); err != nil {
+			return o, fmt.Errorf("seamlessauth: invalid CookieDomain %q", o.CookieDomain)
+		}
 	}
 	// A client that follows redirects would carry the service token and the
 	// user's bearer token to wherever the auth API pointed it.

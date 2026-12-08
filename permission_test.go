@@ -243,7 +243,7 @@ func TestRequireRoleIgnoresPermissionsAndOrganizationRoles(t *testing.T) {
 	token := permissionToken(t, api, map[string]any{
 		"org_id": "org-a", "org_roles": []any{"admin"}, "permissions": []any{"admin"}, "org_permissions": []any{"admin"},
 	})
-	wantBody(t, getWith(permissionMux(a.RequireRole("admin")), "", bearerHolding(token)), 403, `{"error":"insufficient_role"}`)
+	wantBody(t, getWith(permissionMux(must(t)(a.RequireRole("admin"))), "", bearerHolding(token)), 403, `{"error":"insufficient_role"}`)
 }
 
 func TestPermissionClaimsOnTheUser(t *testing.T) {
