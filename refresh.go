@@ -131,6 +131,14 @@ func (f *refresher) do(key string, keep bool, fn func() refreshOutcome) refreshO
 	return outcome
 }
 
+// forget drops a kept rotation, so a session that has ended is not handed to a
+// tab that presents its old refresh cookie a moment later.
+func (f *refresher) forget(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.kept, key)
+}
+
 // prune drops kept rotations that have expired. f.mu must be held.
 func (f *refresher) prune(now time.Time) {
 	i := 0
@@ -261,6 +269,16 @@ func (a *Adapter) refreshRoute(r *http.Request, bearer bool) result {
 	}
 }
 
+// unreadableAccessCookie is an access cookie that is present but fails
+// verification, expired ones included.
+func (a *Adapter) unreadableAccessCookie(r *http.Request) bool {
+	if _, err := r.Cookie(a.opts.AccessCookieName); err != nil {
+		return false
+	}
+	_, valid := a.readCookie(r, a.opts.AccessCookieName, kindAccess)
+	return !valid
+}
+
 // logoutRoute answers 204 and clears every held cookie, even when the auth API
 // refuses, so a browser is never left holding a session it asked to end.
 func (a *Adapter) logoutRoute(r *http.Request, bearer bool, path string) result {
@@ -269,7 +287,19 @@ func (a *Adapter) logoutRoute(r *http.Request, bearer bool, path string) result 
 		clears = append(clears, a.opts.PreAuthCookieName)
 	}
 
+	if c, err := r.Cookie(a.opts.RefreshCookieName); !bearer && err == nil && c.Value != "" {
+		defer a.refreshes.forget("cookie:" + c.Value)
+	}
+
 	cred, rejected := a.credentialFor(r, "access", bearer)
+	if rejected != nil && !bearer && a.unreadableAccessCookie(r) {
+		// Credential resolution never refreshes past an access cookie that fails
+		// verification, so nothing would tell the auth API. Its logout takes an
+		// access token only, so the refresh cookie is spent for one.
+		if session, _, err := a.silentRefresh(r); err == nil {
+			cred, rejected = credential{authorization: "Bearer " + stringClaim(session, "token")}, nil
+		}
+	}
 	if rejected != nil {
 		rejected.clear = clears
 		return *rejected

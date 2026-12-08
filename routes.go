@@ -272,14 +272,14 @@ func (a *Adapter) manifestRoute(r *http.Request, match routeMatch, bearer bool) 
 		sessionID, err := a.verifySession(r.Context(), session, issuedTokenType(route.Issues))
 		if err != nil {
 			a.opts.Logf("[seamless-auth] Refusing an unverifiable session from %s %s: %v", route.Method, route.Path, err)
-			return errorResult(http.StatusBadGateway, "invalid_upstream_session")
+			return invalidUpstreamSession(cred)
 		}
 
 		if !bearer {
 			cookies, err := a.issuedCookies(route.Issues, session, sessionID)
 			if err != nil {
 				a.opts.Logf("[seamless-auth] %s %s: %v", route.Method, route.Path, err)
-				return errorResult(http.StatusBadGateway, "invalid_upstream_session")
+				return invalidUpstreamSession(cred)
 			}
 			out.set = append(out.set, cookies...)
 		}
@@ -414,4 +414,13 @@ func (a *Adapter) issuedCookies(issues string, session map[string]any, sessionID
 	default:
 		return a.sessionCookies(session, sessionID, false)
 	}
+}
+
+// invalidUpstreamSession refuses a session the route returned, but keeps the
+// cookies of a silent refresh that resolved its credential: that refresh has
+// already rotated the refresh token, so dropping them would sign the user out.
+func invalidUpstreamSession(cred credential) result {
+	out := errorResult(http.StatusBadGateway, "invalid_upstream_session")
+	out.set = cred.set
+	return out
 }
