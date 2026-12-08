@@ -116,8 +116,11 @@ A session cookie is signed with `CookieSecret`, but the auth API access token in
 verified too, the same way as a bearer token: RS256 against the API's JWKS, with the expected
 issuer and audience, in date, of type `access`, and for the cookie's subject. `User.Roles` (and
 `User.Recovery`) come from that verified token, not from the cookie, so a cookie signed with a
-leaked `CookieSecret` cannot grant itself roles. If the JWKS cannot be fetched and no key set is
-cached, the session is refused with 401.
+leaked `CookieSecret` cannot grant itself roles. A key whose JWK names a `use` other than `sig`
+or an `alg` other than `RS256` verifies nothing. The key set is fetched again after 10 minutes;
+while that fails, the cached set keeps verifying for up to an hour after its last successful
+fetch, and then sessions are refused with 401 until the API answers. With no key set cached at
+all, a failed fetch is a 401 too.
 
 `User.OrganizationID` is the active organization: the `org_id` claim of that verified access
 token, for a cookie or a bearer session alike, and empty when the session has none. The copy of

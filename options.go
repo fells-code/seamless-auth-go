@@ -82,7 +82,9 @@ type Options struct {
 	// supplied client is copied with a CheckRedirect that refuses them, and one
 	// with no Timeout gets the default.
 	HTTPClient *http.Client
-	Logf       func(format string, args ...any)
+	// Logf defaults to log.Printf. It may be called from a background goroutine,
+	// so it must be safe for concurrent use.
+	Logf func(format string, args ...any)
 }
 
 const (
