@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/fells-code/seamless-auth-go/compare/v0.7.0...v0.8.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* Adapter.RequireRole and Verifier.RequireRole return (middleware, error). New refuses an http AuthServerURL on a non-loopback host unless InsecureCookies is set.
+
+### Fixed
+
+* **jwks:** cap stale key use, fetch outside the lock and check JWK use and alg ([#43](https://github.com/fells-code/seamless-auth-go/issues/43)) ([e50a06b](https://github.com/fells-code/seamless-auth-go/commit/e50a06b11cc652a441c9de0992d27dcbf34ee984))
+* **manifest:** sync the bundled adapter manifest with the API ([#49](https://github.com/fells-code/seamless-auth-go/issues/49)) ([33aa659](https://github.com/fells-code/seamless-auth-go/commit/33aa65997a0c7ca6efb3dc7ca768c71e2f1658ea))
+* refuse plain HTTP to the auth API, invalid cookie names and domains, and empty role guards at setup ([#45](https://github.com/fells-code/seamless-auth-go/issues/45)) ([789d4fd](https://github.com/fells-code/seamless-auth-go/commit/789d4fd693e44d450663a3685071e51d8a64d1aa)), closes [#38](https://github.com/fells-code/seamless-auth-go/issues/38)
+* revoke on logout past an unreadable access cookie, nosniff streamed bodies, keep refresh cookies ([#44](https://github.com/fells-code/seamless-auth-go/issues/44)) ([cebab95](https://github.com/fells-code/seamless-auth-go/commit/cebab952d31f6e918f86b5cd3b4728704953d853))
+
 ## [0.7.0](https://github.com/fells-code/seamless-auth-go/compare/v0.6.0...v0.7.0) (2026-11-21)
 
 
