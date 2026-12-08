@@ -170,7 +170,11 @@ func vectorRoute(t *testing.T, v *Verifier, allowClients *bool, guardKind string
 	case "scope":
 		inner = v.RequireScope(scopes...)(ok)
 	case "role":
-		inner = v.RequireRole(roles...)(ok)
+		mw, err := v.RequireRole(roles...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inner = mw(ok)
 	case "step_up":
 		step := StepUp{ACRValues: acr, AMR: amr}
 		if maxAge != nil {
@@ -330,13 +334,15 @@ func TestNewVerifierRefusesBadConfig(t *testing.T) {
 			t.Errorf("RequireStepUp %s: accepted", name)
 		}
 	}
+	for name, roles := range map[string][]string{"no role": nil, "empty role": {""}, "blank role": {"a", " "}} {
+		if mw, err := v.RequireRole(roles...); err == nil || mw != nil {
+			t.Errorf("RequireRole %s: accepted", name)
+		}
+	}
 	for name, f := range map[string]func(){
 		"no scope":     func() { v.RequireScope() },
 		"spaced scope": func() { v.RequireScope("a b") },
-		"no role":      func() { v.RequireRole() },
 		"empty scope":  func() { v.RequireScope("a", "") },
-		"empty role":   func() { v.RequireRole("") },
-		"blank role":   func() { v.RequireRole(" ") },
 	} {
 		func() {
 			defer func() {

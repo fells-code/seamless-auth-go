@@ -256,6 +256,53 @@ func TestNewRefusesAnAuthServerURLThatIsNotHTTP(t *testing.T) {
 	}
 }
 
+func TestNewRefusesPlainHTTPOutsideDevelopment(t *testing.T) {
+	opts := func(u string, insecure bool) Options {
+		return Options{AuthServerURL: u, CookieSecret: testSecret, ServiceSecret: testService, JWKSKid: "k", InsecureCookies: insecure}
+	}
+	for _, u := range []string{"http://auth.example.com", "http://10.0.0.5:5312", "http://auth-api:5312", "http://localhost.example.com"} {
+		if _, err := New(opts(u, false)); err == nil {
+			t.Fatalf("accepted %q without InsecureCookies", u)
+		}
+		if _, err := New(opts(u, true)); err != nil {
+			t.Fatalf("refused %q with InsecureCookies: %v", u, err)
+		}
+	}
+	for _, u := range []string{"http://localhost:5312", "http://LOCALHOST", "http://127.0.0.1:5312", "http://127.1.2.3", "http://[::1]:5312", "https://auth.example.com"} {
+		if _, err := New(opts(u, false)); err != nil {
+			t.Fatalf("refused %q: %v", u, err)
+		}
+	}
+}
+
+func TestNewRefusesCookieNamesAndDomainsACookieCannotCarry(t *testing.T) {
+	api := newFakeAPI(t)
+	for name, mutate := range map[string]func(*Options){
+		"access name with space":      func(o *Options) { o.AccessCookieName = "seamless access" },
+		"refresh name with semicolon": func(o *Options) { o.RefreshCookieName = "a;b" },
+		"registration name with =":    func(o *Options) { o.RegistrationCookieName = "a=b" },
+		"pre-auth name non-ASCII":     func(o *Options) { o.PreAuthCookieName = "séance" },
+		"domain with semicolon":       func(o *Options) { o.CookieDomain = "example.com; Path=/" },
+		"domain with space":           func(o *Options) { o.CookieDomain = "example .com" },
+		"domain with port":            func(o *Options) { o.CookieDomain = "example.com:443" },
+		"domain with empty label":     func(o *Options) { o.CookieDomain = "a..b" },
+		"domain with leading hyphen":  func(o *Options) { o.CookieDomain = "-a.com" },
+		"domain dot":                  func(o *Options) { o.CookieDomain = "." },
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := Options{AuthServerURL: api.server.URL, CookieSecret: testSecret, ServiceSecret: testService, JWKSKid: "k"}
+			mutate(&opts)
+			if _, err := New(opts); err == nil {
+				t.Fatal("accepted")
+			}
+		})
+	}
+	newTestAdapter(t, api, func(o *Options) {
+		o.CookieDomain = ".app.example.com"
+		o.AccessCookieName = "__Host-app_access.v1"
+	})
+}
+
 func TestNewRefusesPlaceholderSecrets(t *testing.T) {
 	placeholders := []string{
 		"dev-only-cookie-signing-key-replace-me",
